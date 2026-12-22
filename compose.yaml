@@ -1,0 +1,16 @@
+services:
+  media-downloader:
+    build: .
+    init: true # cleans up after yt-dlp, which starts processes of its own
+    restart: unless-stopped
+    environment:
+      PORT: ${PORT:-8765}
+    ports:
+      # 127.0.0.1 keeps it to this computer. Without it, everyone on the network could use the app.
+      - "127.0.0.1:${PORT:-8765}:${PORT:-8765}"
+    volumes:
+      - ./downloads:/downloads
+      - data:/data # settings, the downloads list and yt-dlp
+
+volumes:
+  data:

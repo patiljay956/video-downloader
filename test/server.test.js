@@ -167,6 +167,23 @@ describe('server', { concurrency: 4 }, () => {
     assert.match(page.headers.get('content-security-policy'), /default-src 'self'.*frame-ancestors 'none'/);
   });
 
+  test('lets the browser open files when it runs in Docker', async (t) => {
+    const mac = await startServer(t);
+    assert.equal(await (await fetch(`${mac.url}/js/environment.js`)).text(), 'export const inDocker = false;\n');
+
+    const dir = temporaryFolder(t);
+    const downloads = path.join(dir, 'downloads');
+    const server = await startServer(t, { dir, settings: '{}', env: { IN_DOCKER: '1', DOWNLOAD_DIR: downloads } });
+    assert.equal(await (await fetch(`${server.url}/js/environment.js`)).text(), 'export const inDocker = true;\n');
+    const { body } = await download(server, await server.getVideo(), { kind: 'format', formatId: '18' });
+    const job = await server.finished(body.id);
+    assert.equal(path.dirname(job.file), downloads);
+    const file = await fetch(`${server.url}/api/jobs/${body.id}/file`);
+    assert.deepEqual([file.status, file.headers.get('content-type'), await file.text()], [200, 'video/mp4', 'video\n']);
+    fs.rmSync(job.file);
+    assert.equal((await server.call('GET', `/api/jobs/${body.id}/file`)).status, 404);
+  });
+
   test('asks yt-dlp for its version only when the file changed', async (t) => {
     const dir = temporaryFolder(t);
     const start = async () => {

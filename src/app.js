@@ -2,9 +2,9 @@
 
 import path from 'node:path';
 import express from 'express';
-import { APP_URL, PORT, ROOT } from './config.js';
+import { APP_URL, IN_DOCKER, PORT, ROOT } from './config.js';
 import { AppError } from './errors.js';
-import { cancelJob, listJobs, openJobFile, removeJob, startJob, subscribe } from './jobs.js';
+import { cancelJob, jobFile, listJobs, openJobFile, removeJob, startJob, subscribe } from './jobs.js';
 import { fetchMedia, getMedia } from './media.js';
 import { openOnMac } from './process.js';
 import { ensureDir, getSettings, updateSettings } from './settings.js';
@@ -27,6 +27,8 @@ export function createApp({ toolsReady, onQuit }) {
   app.disable('x-powered-by');
   app.use(onlyThisMac);
   app.use(express.json({ limit: '64kb' }));
+  // A module of its own, so the page knows before it draws anything.
+  app.get('/js/environment.js', (req, res) => res.type('js').send(`export const inDocker = ${IN_DOCKER};\n`));
   app.use(express.static(path.join(ROOT, 'public')));
   app.use('/shared', express.static(path.join(ROOT, 'shared')));
 
@@ -57,6 +59,8 @@ export function createApp({ toolsReady, onQuit }) {
     openJobFile(req.params.id, { reveal: Boolean(req.body?.reveal) });
     res.sendStatus(204);
   });
+  // For Docker, where the browser has to play the file.
+  app.get('/api/jobs/:id/file', (req, res) => res.sendFile(jobFile(req.params.id), { dotfiles: 'allow' }));
   app.delete('/api/jobs/:id', (req, res) => {
     removeJob(req.params.id);
     res.sendStatus(204);

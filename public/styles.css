@@ -70,7 +70,7 @@ h1, h2, h3, p { margin: 0; }
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); background: var(--surface);
-  font-weight: 550; font-size: 14px; cursor: pointer; white-space: nowrap;
+  font-weight: 550; font-size: 14px; cursor: pointer; white-space: nowrap; color: var(--text); text-decoration: none;
   transition: background 0.15s, border-color 0.15s;
 }
 .btn:hover { background: var(--surface-2); }

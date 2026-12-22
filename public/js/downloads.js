@@ -3,6 +3,7 @@
 import { formatBytes, formatDuration, joined } from '/shared/format.js';
 import { api } from './api.js';
 import { $, h, icon, toast } from './dom.js';
+import { inDocker } from './environment.js';
 import { errorBox } from './errors.js';
 
 const SHOWN_AT_FIRST = 5;
@@ -23,6 +24,7 @@ export function initDownloads({ onRetry }) {
     $('#jobs').classList.add('all');
     updateSection();
   });
+  $('#open-folder').hidden = inDocker;
   $('#open-folder').addEventListener('click', () => attempt(() => api.post('/api/open-folder')));
 
   events = new EventSource('/api/events');
@@ -104,13 +106,18 @@ function cancelButton(job) {
 }
 
 function finishedButtons(job) {
-  const open = (reveal) => attempt(() => api.post(`/api/jobs/${job.id}/open`, { reveal }));
-  const isImage = job.kind === 'thumbnail' || job.kind === 'frame';
   return [
-    job.status === 'done' && !job.missing && [button(isImage ? 'Open' : 'Play', () => open(false)), button('Show in Finder', () => open(true))],
+    job.status === 'done' && !job.missing && openButtons(job),
     job.status !== 'done' && button('Try again', () => retry(job.url)),
     h('button', { class: 'btn quiet square', type: 'button', title: 'Remove from this list. The file stays.', 'aria-label': `Remove ${job.title} from this list`, onclick: () => remove(job) }, icon('close')),
   ];
+}
+
+function openButtons(job) {
+  const label = job.kind === 'thumbnail' || job.kind === 'frame' ? 'Open' : 'Play';
+  if (inDocker) return h('a', { class: 'btn', href: `/api/jobs/${job.id}/file`, target: '_blank' }, label);
+  const open = (reveal) => attempt(() => api.post(`/api/jobs/${job.id}/open`, { reveal }));
+  return [button(label, () => open(false)), button('Show in Finder', () => open(true))];
 }
 
 function showProgress(el, job) {

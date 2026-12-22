@@ -106,7 +106,7 @@ $('#paste-btn').addEventListener('click', async () => {
     else toast('The clipboard is empty.');
   } catch {
     $('#url').focus();
-    toast('Press ⌘V to paste into the box.');
+    toast('Your browser blocked that. Paste the link into the box instead.');
   }
 });
 

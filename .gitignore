@@ -4,3 +4,5 @@ settings.json
 recent.json
 app.log
 Media Downloader.app/
+.DS_Store
+.env

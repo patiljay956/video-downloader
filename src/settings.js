@@ -9,7 +9,7 @@ import { AppError } from './errors.js';
 import { writeJson } from './files.js';
 
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-const DEFAULT_DIR = path.join(os.homedir(), 'Downloads', 'media-downloader');
+const DEFAULT_DIR = process.env.DOWNLOAD_DIR || path.join(os.homedir(), 'Downloads', 'media-downloader');
 const BROWSERS = ['chrome', 'safari', 'firefox'];
 
 let settings = load();

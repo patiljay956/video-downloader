@@ -119,7 +119,7 @@ async function installYtdlp(release) {
   const temporary = `${OWN_YTDLP}.download`;
   try {
     await downloadRelease(release, temporary);
-    if (!(await firstLine(temporary, ['--version']))) throw new Error("The downloaded yt-dlp doesn't run on this Mac.");
+    if (!(await firstLine(temporary, ['--version']))) throw new Error("The downloaded yt-dlp doesn't run on this computer.");
     fs.renameSync(temporary, OWN_YTDLP);
   } finally {
     fs.rmSync(temporary, { force: true });

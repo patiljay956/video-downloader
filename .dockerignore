@@ -1,0 +1,8 @@
+# Only what the Dockerfile copies
+*
+!package.json
+!package-lock.json
+!server.js
+!src
+!shared
+!public

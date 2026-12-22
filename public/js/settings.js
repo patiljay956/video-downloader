@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { $, h, toast, whileBusy } from './dom.js';
+import { inDocker } from './environment.js';
 
 export const BROWSERS = { chrome: 'Chrome', safari: 'Safari', firefox: 'Firefox' };
 
@@ -93,6 +94,9 @@ async function offerUpdate() {
 // ---------- setup ----------
 
 export async function initSettings({ onQuit }) {
+  // compose.yaml decides where files go, and Docker starts and stops the app.
+  for (const el of document.querySelectorAll('.not-docker')) el.toggleAttribute('hidden', inDocker);
+  $('#docker-info').hidden = !inDocker;
   $('#cookies-select').append(...Object.entries(BROWSERS).map(([value, name]) => h('option', { value }, name)));
   $('#settings-btn').addEventListener('click', () => {
     $('#update-log').hidden = true;

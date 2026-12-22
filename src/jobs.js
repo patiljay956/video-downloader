@@ -183,12 +183,15 @@ export function removeJob(id) {
   saveRecent();
 }
 
-export function openJobFile(id, { reveal }) {
+// The finished file, if it's still there.
+export function jobFile(id) {
   const job = getJob(id);
   if (job.status !== 'done') throw new AppError('not_ready', "This download hasn't finished.");
   if (!fs.existsSync(job.file)) throw new AppError('missing', 'That file was moved or deleted.', { status: 404 });
-  openOnMac(...(reveal ? ['-R'] : []), job.file);
+  return job.file;
 }
+
+export const openJobFile = (id, { reveal }) => openOnMac(...(reveal ? ['-R'] : []), jobFile(id));
 
 function forgetOldJobs() {
   const finished = [...jobs.values()].filter((job) => !isActive(job)).sort(newestFirst);

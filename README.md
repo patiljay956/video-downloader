@@ -2,41 +2,62 @@
 
 A small local web app for downloading videos from YouTube, Instagram and most other sites yt-dlp supports. Paste a link, pick a quality, and download it as a video, an MP3, the original audio or a picture. Every format yt-dlp can find is there too, if you want a specific one.
 
-It runs only on your Mac (http://localhost:8765): one page, no accounts, no database.
+It runs only on your own computer (http://localhost:8765): one page, no accounts, no database.
 
 > Use it for content you own or have the rights to use, such as your brand's own videos.
 
 ## Setup
 
-You need **Node.js 20+** and, ideally, ffmpeg from Homebrew:
+| | Any computer, with Docker | Mac, without Docker |
+| --- | --- | --- |
+| Works on | Windows, Linux and Mac | Mac |
+| Install first | [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Linux, Docker Engine is enough) | [Homebrew](https://brew.sh) |
+| Open it | http://localhost:8765 | Double-click **Media Downloader.app** |
+| Your files | The `downloads` folder in this folder | `~/Downloads/media-downloader`, or any folder you pick |
+| Videos that need a sign-in | No | Yes, with your browser's sign-in |
+
+You don't need to install yt-dlp for either one. The app gets it the first time it starts.
+
+### Any computer, with Docker
+
+In this folder:
 
 ```bash
-brew install ffmpeg
+docker compose up -d
 ```
+
+Then open http://localhost:8765. The first time takes a few minutes; after that it starts with Docker, so the page is always there. It's only reachable from the computer it runs on.
+
+| To | Run |
+| --- | --- |
+| Stop it | `docker compose down` |
+| Apply a new version of this folder | `docker compose up -d --build` |
+| Use another port | `PORT=8766 docker compose up -d`, or put `PORT=8766` in a file called `.env` |
+| See what it's doing | `docker compose logs -f` |
+
+On Linux the app writes as user 1000, normally the first user on the computer. If `id -u` says something else, run `chmod o+w downloads` once.
+
+### Mac, without Docker
 
 ```bash
-npm install
+brew install node ffmpeg && npm ci --omit=optional && npm run make-app && open "Media Downloader.app"
 ```
 
-You don't need to install yt-dlp. The app uses the system `yt-dlp` if you have one (`brew install yt-dlp`). Otherwise it downloads the official standalone build into `./bin` the first time it starts. If ffmpeg isn't installed, the app falls back to the `ffmpeg-static` and `ffprobe-static` packages.
+The launcher starts the app in the background and opens the page; if the app is already running, it just opens the page. You can drag it to the Dock. To stop the app, use **Settings → Quit**. macOS may ask once for access to your Desktop and Downloads folders. If you move this folder, run `npm run make-app` again.
 
-## Run
+The launcher's output goes to `app.log`. You can also run the app in Terminal with `npm start`, and stop it with Ctrl-C. Use `NO_OPEN=1 npm start` to skip opening the browser, or `PORT=8766 npm start` to use another port.
 
-Double-click **Media Downloader.app** in this folder, or drag it to the Dock and click it there. It starts the app in the background and opens the page; if the app is already running, it just opens the page. To stop it, use **Settings → Quit**. macOS may ask once for access to your Desktop and Downloads folders.
+If you already have Node.js 20 or newer but no Homebrew, `npm install` also gets a copy of ffmpeg (about 380 MB).
 
-If the launcher is missing, or you moved this folder, build it again:
+### Moving it to another computer
+
+This makes a small zip without your settings, downloads or anything that has to be installed again:
 
 ```bash
-npm run make-app
+git archive --format=zip --prefix=media-downloader/ -o ~/Desktop/media-downloader.zip HEAD
 ```
 
-Its output goes to `app.log`. You can also run the app in Terminal:
-
-```bash
-npm start
-```
-
-This checks for yt-dlp, ffmpeg and ffprobe and prints where it found each one. It then starts the server on http://localhost:8765 and opens your browser. Use `NO_OPEN=1 npm start` to skip opening the browser, or `PORT=8766 npm start` to use another port. Stop the app with Ctrl-C.
+Unzip it on the other computer and follow one of the two setups above.
 
 ## Usage
 
@@ -70,7 +91,7 @@ The page always shows the type of file you'll get. Joining video and audio never
 
 ### When something stops working
 
-Sites change often, and an outdated yt-dlp is the most common reason a link fails. The app checks GitHub for a new release and shows an **Update** button at the top of the page. You can also open **Settings → Check for update**:
+Sites change often, and an outdated yt-dlp is the most common reason a link fails. The app checks GitHub for a new release and shows an **Update** button at the top of the page. You can also open **Settings → Check for update**.
 
 This downloads the latest official build into `./bin`, checks it against the checksum yt-dlp publishes, and uses it from then on, even if you also have yt-dlp from Homebrew.
 
@@ -97,15 +118,18 @@ Errors appear as a short message with a hint. yt-dlp's full output is under **Te
 
 **Progress** reaches the page over one Server-Sent Events stream, `/api/events`, for all downloads together. Browsers allow only six connections to a server, so one stream per download would block the page.
 
-**Security.** Every child process gets an argument array and no shell, so links and titles can never run as commands. The server listens on `127.0.0.1` and `::1` only, and refuses requests with a foreign `Host` or `Origin`, so other websites can't drive it. A Content Security Policy keeps the page to its own scripts.
+**Security.** Every child process gets an argument array and no shell, so links and titles can never run as commands. The server listens on `127.0.0.1` and `::1` only (in Docker, `compose.yaml` does the same with the port), and refuses requests with a foreign `Host` or `Origin`, so other websites can't drive it. A Content Security Policy keeps the page to its own scripts.
 
-**Files.** `settings.json`, `recent.json` (the downloads list) and `bin/` are next to the app. Delete either JSON file to reset it.
+**Files.** `settings.json`, `recent.json` (the downloads list) and `bin/` are next to the app, or in the `data` volume in Docker. Delete either JSON file to reset it.
 
 | Environment variable | Default | |
 | --- | --- | --- |
 | `PORT` | `8765` | |
 | `NO_OPEN` | | Set to `1` to not open the browser (same as `--no-open`) |
 | `DATA_DIR` | the app's folder | Where the files above go |
+| `DOWNLOAD_DIR` | `~/Downloads/media-downloader` | Where videos go until you pick a folder in Settings |
+| `LISTEN_HOST` | `127.0.0.1` | The Dockerfile sets it to `0.0.0.0` |
+| `IN_DOCKER` | | The Dockerfile sets it to `1`; the page then plays files in the browser and hides what can't work |
 
 ## Development
 

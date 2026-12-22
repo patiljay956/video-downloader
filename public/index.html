@@ -52,7 +52,11 @@
       <h2 id="settings-title">Settings</h2>
       <button class="btn quiet" value="close">Close</button>
     </header>
-    <div class="group">
+    <div class="group" id="docker-info" hidden>
+      <h3>Your files</h3>
+      <p>Everything is saved in the <b>downloads</b> folder inside the Media Downloader folder. Existing files are never overwritten.</p>
+    </div>
+    <div class="group not-docker">
       <label for="dir-input">Save videos to</label>
       <div class="row">
         <input type="text" id="dir-input" spellcheck="false">
@@ -60,7 +64,7 @@
       </div>
       <p id="dir-msg">Existing files are never overwritten.</p>
     </div>
-    <div class="group">
+    <div class="group not-docker">
       <label for="cookies-select">Use my sign-in from</label>
       <select id="cookies-select">
         <option value="">Off</option>
@@ -77,7 +81,7 @@
       <pre id="update-log" hidden></pre>
       <details><summary>Tool locations</summary><pre id="tool-info"></pre></details>
     </div>
-    <div class="group">
+    <div class="group not-docker">
       <h3>Quit</h3>
       <div class="row">
         <span>The app keeps running after you close this tab.</span>

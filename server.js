@@ -3,7 +3,7 @@
 // Pass --no-open (or NO_OPEN=1) to skip the browser.
 
 import { createApp } from './src/app.js';
-import { APP_URL, OPEN_BROWSER, PORT } from './src/config.js';
+import { APP_URL, LISTEN_HOST, OPEN_BROWSER, PORT } from './src/config.js';
 import { cancelAll, clearStaging, loadRecent } from './src/jobs.js';
 import { killAll, openOnMac, stopAll } from './src/process.js';
 import { ensureDir, getSettings } from './src/settings.js';
@@ -18,7 +18,7 @@ async function main() {
   const toolsReady = new Promise((resolve) => (markToolsReady = resolve));
   const app = createApp({ toolsReady, onQuit: quit });
   try {
-    await listen(app, '127.0.0.1');
+    await listen(app, LISTEN_HOST);
   } catch (err) {
     if (err.code !== 'EADDRINUSE') throw err;
     if (await alreadyRunning()) return showRunning(); // it started a moment ago

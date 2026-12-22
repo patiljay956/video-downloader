@@ -1,6 +1,7 @@
 // The red box that explains what went wrong and how to fix it.
 
 import { h, toast } from './dom.js';
+import { inDocker } from './environment.js';
 import { BROWSERS, getSettings, saveSettings } from './settings.js';
 
 const NEEDS_SIGN_IN = ['login', 'private', 'cookies'];
@@ -10,10 +11,12 @@ const NEEDS_SIGN_IN = ['login', 'private', 'cookies'];
  * @param {{ retry?: () => unknown }} [options]   Offers to sign in and try again, when that could help
  */
 export function errorBox({ code, message, hint, details }, { retry } = {}) {
+  const needsSignIn = NEEDS_SIGN_IN.includes(code);
+  if (needsSignIn && inDocker) hint = "Videos that need you to be signed in don't work in the Docker version, because it can't use your browser's sign-ins.";
   return h('div', { class: 'error-box', role: 'alert' },
     h('p', { class: 'error-title' }, message || 'Something went wrong.'),
     hint && h('p', { class: 'error-hint' }, hint),
-    retry && NEEDS_SIGN_IN.includes(code) && signInRow(code, retry),
+    retry && needsSignIn && !inDocker && signInRow(code, retry),
     details && h('details', {}, h('summary', {}, 'Technical details'), h('pre', {}, details)));
 }
 

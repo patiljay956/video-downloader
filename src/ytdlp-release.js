@@ -6,8 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const REPO = 'https://github.com/yt-dlp/yt-dlp';
-const LATEST = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
-const ASSET = 'yt-dlp_macos';
+// "musl" is the C library of Alpine Linux, which the Docker image is based on.
+const ASSETS = {
+  'darwin-arm64': 'yt-dlp_macos',
+  'darwin-x64': 'yt-dlp_macos',
+  'linux-arm64': 'yt-dlp_musllinux_aarch64',
+  'linux-x64': 'yt-dlp_musllinux',
+};
+
+export const assetFor = (platform, arch) => ASSETS[`${platform}-${arch}`] ?? null;
 
 async function get(url, timeout) {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
@@ -15,21 +22,27 @@ async function get(url, timeout) {
   return res;
 }
 
+// The "latest" page redirects to /releases/tag/<version>. GitHub's API says the
+// same, but only answers 60 times an hour for everyone on one network.
 export async function latestVersion() {
-  const release = await (await get(LATEST, 10_000)).json();
-  return release.tag_name;
+  const res = await fetch(`${REPO}/releases/latest`, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+  const version = /\/releases\/tag\/([\w.-]+)$/.exec(res.headers.get('location') ?? '')?.[1];
+  if (!version) throw new Error(`GitHub didn't name the latest yt-dlp release (it answered ${res.status}).`);
+  return version;
 }
 
 // Saves the build next to `target`; the caller tries it out, then moves it into place.
 export async function downloadRelease(version, target) {
+  const asset = assetFor(process.platform, process.arch);
+  if (!asset) throw new Error(`There is no yt-dlp build for ${process.platform} ${process.arch}. Use Docker instead.`);
   const folder = `${REPO}/releases/download/${version}`;
   const sums = await (await get(`${folder}/SHA2-256SUMS`, 30_000)).text();
-  const expected = sums.split('\n').map((line) => line.trim().split(/\s+/)).find(([, name]) => name === ASSET)?.[0];
-  if (!expected) throw new Error(`No checksum is published for ${ASSET} ${version}.`);
+  const expected = sums.split('\n').map((line) => line.trim().split(/\s+/)).find(([, name]) => name === asset)?.[0];
+  if (!expected) throw new Error(`No checksum is published for ${asset} ${version}.`);
 
-  const file = Buffer.from(await (await get(`${folder}/${ASSET}`, 300_000)).arrayBuffer());
+  const file = Buffer.from(await (await get(`${folder}/${asset}`, 300_000)).arrayBuffer());
   const actual = crypto.createHash('sha256').update(file).digest('hex');
-  if (actual !== expected) throw new Error(`The downloaded ${ASSET} doesn't match its published checksum.`);
+  if (actual !== expected) throw new Error(`The downloaded ${asset} doesn't match its published checksum.`);
 
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, file, { mode: 0o755 });
