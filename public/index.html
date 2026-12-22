@@ -1,0 +1,888 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Media Downloader</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f5fe0'/%3E%3Cpath d='M16 8v12m-5-5 5 5 5-5M10 24h12' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #eeeeea;
+  --border: #e2e1dc;
+  --border-strong: #c9c7c0;
+  --text: #1c1c1a;
+  --muted: #62615b;
+  --accent: #2f5fe0;
+  --accent-hover: #244fc4;
+  --accent-ink: #ffffff;
+  --accent-soft: #eaf0fd;
+  --good: #17804a;
+  --warn: #7f5300;
+  --warn-soft: #fcf2da;
+  --bad: #b8322a;
+  --bad-soft: #fbeae8;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131314;
+    --surface: #1c1c1e;
+    --surface-2: #29292c;
+    --border: #303034;
+    --border-strong: #46464c;
+    --text: #efefec;
+    --muted: #a9a8a2;
+    --accent: #7c9cff;
+    --accent-hover: #97b0ff;
+    --accent-ink: #0d1430;
+    --accent-soft: #1f2845;
+    --good: #5fd08f;
+    --warn: #e6b450;
+    --warn-soft: #2d2412;
+    --bad: #ff8a80;
+    --bad-soft: #321a18;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--border-strong) transparent; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); accent-color: var(--accent); caret-color: var(--accent);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent); color: var(--accent-ink); }
+button, input, select { font: inherit; color: inherit; }
+a { color: inherit; text-underline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { max-width: 744px; margin: 0 auto; padding: 16px 20px 96px; }
+
+/* ---------- top bar ---------- */
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.brand span { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+.brand .icon { width: 15px; height: 15px; stroke-width: 2.4; }
+
+/* ---------- controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 36px; padding: 0 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font-weight: 550; font-size: 14px; cursor: pointer; white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:disabled { opacity: 0.6; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.quiet:hover { background: var(--surface-2); color: var(--text); }
+.btn.square { width: 36px; padding: 0; }
+.btn.big { min-height: 52px; padding: 0 24px; font-size: 16px; font-weight: 600; border-radius: var(--radius); }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+input[type="text"], input[type="number"], select {
+  min-height: 36px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface);
+}
+
+/* ---------- link form ---------- */
+h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; margin-bottom: 16px; }
+.fetch { display: flex; gap: 8px; }
+.url-field {
+  flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 7px 0 16px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+.url-field:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.url-field input { flex: 1; min-width: 0; min-height: 50px; border: 0; padding: 0; background: transparent; outline: none; font-size: 16px; }
+.url-field input::placeholder { color: var(--muted); opacity: 1; }
+.hint { margin-top: 10px; color: var(--muted); font-size: 14px; }
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; padding: 12px 16px; border-radius: var(--radius); font-size: 14px; background: var(--accent-soft); }
+.notice.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* ---------- errors ---------- */
+.error-box { margin-top: 24px; padding: 14px 16px; border-radius: var(--radius); background: var(--bad-soft); font-size: 14px; }
+.error-title { font-weight: 600; font-size: 15px; color: var(--bad); }
+.error-hint { margin-top: 4px; }
+.cookie-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+summary { cursor: pointer; width: fit-content; color: var(--muted); font-size: 14px; }
+summary:hover { color: var(--text); }
+.error-box details, .job details { margin-top: 8px; }
+pre {
+  margin: 8px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; background: var(--surface-2); border-radius: var(--radius-sm);
+  font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ---------- the video ---------- */
+#result { margin-top: 28px; }
+.head { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }
+.thumb { width: 168px; aspect-ratio: 16 / 9; flex: none; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-2); }
+.thumb.vertical { width: 84px; aspect-ratio: 9 / 16; }
+.head h2 { font-size: 19px; line-height: 1.3; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.head a { text-decoration: none; }
+.head a:hover { text-decoration: underline; }
+.sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.sub.live { color: var(--warn); }
+.skeleton { background: var(--surface-2); border-radius: var(--radius-sm); animation: pulse 1.4s ease-in-out infinite alternate; }
+.skeleton.line { height: 16px; width: 70%; margin-bottom: 10px; }
+.skeleton.line.short { width: 40%; margin: 0; }
+.skeleton.list { height: 168px; border-radius: var(--radius); }
+.head .grow { flex: 1; min-width: 0; }
+@keyframes pulse { to { opacity: 0.45; } }
+
+.segments { display: inline-flex; margin: 0 0 12px; padding: 3px; border: 0; border-radius: 10px; background: var(--surface-2); }
+.segments label { position: relative; padding: 6px 18px; border-radius: 7px; font-size: 14px; font-weight: 550; color: var(--muted); cursor: pointer; }
+.segments input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.segments label:hover { color: var(--text); }
+.segments label:has(:checked) { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 0.14); }
+.segments label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.choices { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.choice { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 7px 16px; cursor: pointer; transition: background 0.15s; }
+.choice + .choice { border-top: 1px solid var(--border); }
+.choice:hover { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+.choice:has(input[type="radio"]:checked) { background: var(--accent-soft); }
+.choice input[type="radio"] { width: 17px; height: 17px; margin: 0; flex: none; }
+.choice .grow { flex: 1; min-width: 0; }
+.choice strong { font-weight: 600; font-size: 16px; }
+.choice em { font-style: normal; font-size: 13px; font-weight: 550; color: var(--accent); margin-left: 8px; }
+.choice small { display: block; font-size: 13px; color: var(--muted); }
+.choice .size { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.choice input[type="number"] { width: 84px; }
+
+.convert { display: flex; gap: 12px; margin-top: 14px; padding: 0 16px; cursor: pointer; }
+.convert input { width: 17px; height: 17px; margin: 3px 0 0; flex: none; }
+.convert small { display: block; font-size: 13px; color: var(--muted); }
+/* Stays in view when the list is taller than the window. */
+.go { position: sticky; bottom: 16px; margin-top: 16px; width: 100%; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+
+/* ---------- every format ---------- */
+.advanced { margin-top: 20px; }
+.advanced > summary { padding: 6px 0; }
+.explain { margin: 8px 0 14px; font-size: 14px; color: var(--muted); max-width: 72ch; }
+.table-wrap { position: relative; overflow-x: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; white-space: nowrap; }
+th { font-weight: 550; color: var(--muted); }
+td { border-top: 1px solid var(--border); }
+th:first-child, td:first-child { padding-left: 16px; }
+td:last-child { padding-right: 12px; text-align: right; }
+.num { text-align: right; }
+td strong { font-weight: 600; font-size: 14px; }
+td .dim { color: var(--muted); }
+td .best { color: var(--good); font-weight: 600; }
+
+/* ---------- downloads ---------- */
+#downloads { margin-top: 56px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.section-head h2 { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.section-head .btn { margin-right: -14px; }
+.jobs { list-style: none; margin: 0; padding: 0; }
+.jobs:not(.all) .job:nth-child(n + 6) { display: none; }
+.job { padding: 14px 0; border-top: 1px solid var(--border); }
+.job:first-child { border-top: 0; }
+.job-head { display: flex; align-items: center; gap: 12px; }
+.job-main { flex: 1; min-width: 0; }
+.job-title { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-sub { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.job-actions { display: flex; align-items: center; gap: 6px; }
+.job .error-box { margin-top: 10px; }
+.job details p { margin-top: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.progress { height: 6px; border-radius: 3px; background: var(--surface-2); margin-top: 10px; overflow: hidden; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 0.25s ease-out; }
+.progress.indeterminate .bar { width: 35%; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+
+/* ---------- settings ---------- */
+dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgb(0 0 0 / 0.25); }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+.settings header { display: flex; justify-content: space-between; align-items: center; padding: 14px 12px 6px 20px; }
+.settings h2 { font-size: 19px; font-weight: 650; }
+.group { padding: 14px 20px 18px; }
+.group + .group { border-top: 1px solid var(--border); }
+.group h3, .group > label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.group p { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.group p.ok { color: var(--good); }
+.group p.bad { color: var(--bad); }
+.group .row { display: flex; align-items: center; gap: 8px; }
+.group .row > :first-child { flex: 1; min-width: 0; }
+
+.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 10; width: max-content; max-width: calc(100vw - 32px); }
+.toast { padding: 10px 16px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); }
+
+@media (max-width: 600px) {
+  .app { padding: 12px 16px 72px; }
+  .topbar { margin-bottom: 28px; }
+  .fetch { flex-direction: column; }
+  .thumb { width: 112px; }
+  .thumb.vertical { width: 72px; }
+  .head h2 { font-size: 17px; }
+  .segments { display: flex; }
+  .segments label { flex: 1; text-align: center; }
+  .job-head { flex-wrap: wrap; }
+  .job-main { flex-basis: 100%; }
+  .btn { min-height: 40px; }
+  .btn.square { width: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M6 20h12"/></svg></span>Media Downloader</div>
+    <button class="btn quiet" id="settings-btn" type="button">Settings</button>
+  </header>
+
+  <div class="notice warn" id="tool-warning" role="status" hidden></div>
+  <div class="notice" id="update-banner" role="status" hidden></div>
+
+  <main>
+    <form id="fetch-form" autocomplete="off">
+      <h1><label for="url">Download a video</label></h1>
+      <div class="fetch">
+        <div class="url-field">
+          <input id="url" type="text" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="Paste a video link">
+          <button class="btn quiet" id="paste-btn" type="button">Paste</button>
+        </div>
+        <button class="btn primary big" id="fetch-btn" type="submit">Get video</button>
+      </div>
+      <p class="hint" id="hint">YouTube, Instagram, Facebook, X, Dailymotion and many more.</p>
+    </form>
+
+    <div id="fetch-error"></div>
+    <section id="result" aria-live="polite" hidden></section>
+
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <div class="section-head">
+        <h2 id="downloads-title">Downloads</h2>
+        <button class="btn quiet" id="open-folder" type="button">Open folder</button>
+      </div>
+      <ul class="jobs" id="jobs"></ul>
+      <button class="btn quiet" id="show-all" type="button" hidden></button>
+    </section>
+  </main>
+</div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="settings">
+    <header>
+      <h2 id="settings-title">Settings</h2>
+      <button class="btn quiet" value="close">Close</button>
+    </header>
+    <div class="group">
+      <label for="dir-input">Save videos to</label>
+      <div class="row">
+        <input type="text" id="dir-input" spellcheck="false">
+        <button class="btn" type="button" id="dir-save">Save</button>
+      </div>
+      <p id="dir-msg">Existing files are never overwritten.</p>
+    </div>
+    <div class="group">
+      <label for="cookies-select">Use my sign-in from</label>
+      <select id="cookies-select">
+        <option value="">Off</option>
+        <option value="chrome">Chrome</option>
+        <option value="safari">Safari</option>
+        <option value="firefox">Firefox</option>
+      </select>
+      <p>For private posts, and sites like Reddit and Vimeo that ask you to log in. It reads that browser's cookies and never asks for your password. Chrome shows a Keychain prompt. Safari needs Full Disk Access for the app you start this from (Media Downloader or Terminal).</p>
+    </div>
+    <div class="group">
+      <h3>Download engine</h3>
+      <div class="row">
+        <span id="ytdlp-info"></span>
+        <button class="btn" type="button" id="update-btn">Check for update</button>
+      </div>
+      <p>Sites change often. If links stop working, update this first.</p>
+      <pre id="update-log" hidden></pre>
+      <details><summary>Tool locations</summary><pre id="tool-info"></pre></details>
+    </div>
+    <div class="group">
+      <h3>Quit</h3>
+      <div class="row">
+        <span>The app keeps running after you close this tab.</span>
+        <button class="btn" type="button" id="quit-btn">Quit</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+// ---------- helpers ----------
+const $ = (sel) => document.querySelector(sel);
+
+// Builds DOM nodes. Strings become text nodes, so titles from the web can't inject HTML.
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (['value', 'disabled', 'selected', 'checked', 'open'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false || kid === '') continue;
+    el.append(kid instanceof Node ? kid : String(kid));
+  }
+  return el;
+}
+
+const ICONS = { close: 'M6 6l12 12M18 6 6 18', download: 'M12 4v11m-5-5 5 5 5-5M6 20h12' };
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+async function api(path, { method, body } = {}) {
+  method ??= body ? 'POST' : 'GET';
+  const init = { method };
+  if (method !== 'GET') {
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify(body ?? {});
+  }
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    const info = { code: 'offline', message: "Media Downloader isn't running.", hint: 'Open the app again, then reload this page.' };
+    throw Object.assign(new Error(info.message), { info });
+  }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const info = data?.error ?? { message: `Request failed (${res.status}).` };
+    throw Object.assign(new Error(info.message), { info });
+  }
+  return data;
+}
+
+function fmtBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${units[i]}`;
+}
+const fmtRate = (kbps) => !kbps ? null : kbps >= 1000 ? `${(kbps / 1000).toFixed(kbps >= 10000 ? 0 : 1)} Mbps` : `${Math.round(kbps)} kbps`;
+function fmtDuration(sec) {
+  if (!Number.isFinite(sec)) return null;
+  const s = Math.round(sec), hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60);
+  const pad = (n) => String(n).padStart(2, '0');
+  return hh ? `${hh}:${pad(mm)}:${pad(s % 60)}` : `${mm}:${pad(s % 60)}`;
+}
+const upper = (s) => String(s ?? '').toUpperCase();
+const joined = (...bits) => bits.filter(Boolean).join(' · ');
+
+function toast(text) {
+  const el = h('div', { class: 'toast' }, text);
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), 5000);
+}
+
+// ---------- state ----------
+const state = { status: null, media: null, pick: null, tab: null, jobEls: new Map(), sources: new Map() };
+const GROUPS = [['av', 'Video with sound'], ['video', 'Video, sound added'], ['audio', 'Audio only']];
+const ACTIVE = ['running', 'finishing'];
+const SITES = { youtube: 'YouTube', instagram: 'Instagram' };
+const siteName = (x) => x.siteName ?? SITES[x.site] ?? x.site; // older saved downloads have no siteName
+
+// ---------- errors ----------
+function errorBox(error, { retry } = {}) {
+  const info = error?.info ?? error ?? {};
+  return h('div', { class: 'error-box', role: 'alert' },
+    h('p', { class: 'error-title' }, info.message || 'Something went wrong.'),
+    info.hint && h('p', { class: 'error-hint' }, info.hint),
+    retry && ['login', 'private', 'cookies'].includes(info.code) && cookieRow(info.code, retry),
+    info.details && h('details', {}, h('summary', {}, 'Technical details'), h('pre', {}, info.details)));
+}
+
+function cookieRow(code, retry) {
+  const current = state.status?.settings.cookiesBrowser ?? '';
+  const select = h('select', { id: 'retry-browser' },
+    code === 'cookies' && h('option', { value: '' }, 'Off'),
+    ['chrome', 'safari', 'firefox'].map((b) => h('option', { value: b, selected: b === current }, b[0].toUpperCase() + b.slice(1))));
+  const button = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
+    button.disabled = true;
+    try {
+      const settings = await api('/api/settings', { method: 'PUT', body: { cookiesBrowser: select.value } });
+      if (state.status) { state.status.settings = settings; syncSettings(); }
+      await retry();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      button.disabled = false;
+    }
+  } }, 'Try again');
+  return h('div', { class: 'cookie-row' }, h('label', { for: 'retry-browser' }, 'Use my sign-in from'), select, button);
+}
+
+// ---------- get the video ----------
+let fetching = false;
+async function getVideo() {
+  const input = $('#url');
+  const url = input.value.trim();
+  if (fetching) return;
+  if (!url) {
+    $('#fetch-error').replaceChildren(errorBox({ message: 'Paste a video link first.' }));
+    return input.focus();
+  }
+  fetching = true;
+  const btn = $('#fetch-btn');
+  btn.disabled = true;
+  btn.replaceChildren(h('span', { class: 'spinner' }), 'Getting video');
+  $('#fetch-error').replaceChildren();
+  $('#hint').hidden = true;
+  showSkeleton();
+  try {
+    state.media = await api('/api/info', { body: { url } });
+    input.value = state.media.url;
+    renderResult();
+    $('#go').focus({ preventScroll: true }); // so Enter, Enter is enough
+  } catch (err) {
+    state.media = null;
+    $('#result').hidden = true;
+    $('#fetch-error').replaceChildren(errorBox(err, { retry: getVideo }));
+  } finally {
+    fetching = false;
+    btn.disabled = false;
+    btn.replaceChildren('Get video');
+  }
+}
+
+function showSkeleton() {
+  $('#result').hidden = false;
+  $('#result').replaceChildren(
+    h('p', { class: 'sr-only' }, 'Getting the video'),
+    h('div', { class: 'head' }, h('div', { class: 'thumb skeleton' }), h('div', { class: 'grow' }, h('div', { class: 'skeleton line' }), h('div', { class: 'skeleton line short' }))),
+    h('div', { class: 'skeleton list' }));
+}
+
+// ---------- choose and download ----------
+function renderResult() {
+  const m = state.media;
+  const hasVideo = m.choices.length > 0;
+  state.pick = { mode: hasVideo ? 'video' : 'audio', videoId: m.recommendedId, convert: new Map(m.choices.map((c) => [c.id, c.convert])), audio: 'mp3', kbps: 320, image: 'thumbnail', seconds: 0 };
+  state.tab = m.rows.find((r) => r.id === m.bestId)?.group ?? m.rows[0]?.group ?? 'av';
+
+  const modes = [hasVideo && ['video', 'Video'], ['audio', 'Audio'], hasVideo && ['image', 'Image']].filter(Boolean);
+  $('#result').replaceChildren(
+    h('div', { class: 'head' },
+      m.thumbnailUrl && h('img', {
+        class: `thumb${['short', 'reel'].includes(m.kind) ? ' vertical' : ''}`, src: m.thumbnailUrl, alt: '',
+        onload: (e) => e.target.classList.toggle('vertical', e.target.naturalHeight > e.target.naturalWidth),
+        onerror: (e) => e.target.remove(),
+      }),
+      h('div', { class: 'grow' },
+        h('h2', {}, h('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, m.title)),
+        h('p', { class: 'sub' }, joined(m.uploader, fmtDuration(m.duration), siteName(m))),
+        m.live && h('p', { class: 'sub live' }, 'Live now. It records until you cancel.'),
+        m.note && h('p', { class: 'sub' }, m.note))),
+    modes.length > 1 && h('fieldset', { class: 'segments' }, h('legend', { class: 'sr-only' }, 'What to download'),
+      modes.map(([mode, label]) => h('label', {}, h('input', { type: 'radio', name: 'mode', value: mode, checked: mode === state.pick.mode, onchange: () => { state.pick.mode = mode; renderChoices(); } }), label))),
+    h('div', { id: 'choices' }),
+    h('button', { class: 'btn primary big go', id: 'go', type: 'button', onclick: (e) => startDownload(currentSpec(), e.currentTarget) }),
+    h('details', { class: 'advanced' }, h('summary', {}, `All ${m.rows.length} formats`), h('div', { id: 'formats' })));
+  renderChoices();
+  renderFormats();
+}
+
+function choice({ name, checked, onchange, title, tag, note, end }) {
+  return h('label', { class: 'choice' },
+    h('input', { type: 'radio', name, checked, onchange }),
+    h('span', { class: 'grow' }, h('strong', {}, title), tag && h('em', {}, tag), note && h('small', {}, note)),
+    end);
+}
+
+function renderChoices() {
+  const m = state.media, p = state.pick;
+  let list;
+  if (p.mode === 'video') {
+    list = m.choices.map((c) => choice({
+      name: 'quality', checked: c.id === p.videoId, onchange: () => { p.videoId = c.id; renderConvert(); renderGo(); },
+      title: c.quality === '2160p' ? '4K' : c.quality,
+      tag: c.id === m.recommendedId && m.choices.length > 1 && 'Recommended',
+      note: choiceNote(c),
+      end: h('span', { class: 'size' }, choiceSize(c)),
+    }));
+  } else if (p.mode === 'audio') {
+    const kbps = h('select', { 'aria-label': 'MP3 quality', onchange: (e) => { p.kbps = Number(e.target.value); p.audio = 'mp3'; renderChoices(); } },
+      [[320, 'High, 320 kbps'], [256, '256 kbps'], [192, 'Medium, 192 kbps'], [128, 'Small, 128 kbps']].map(([k, label]) => h('option', { value: k, selected: k === p.kbps }, label)));
+    list = [
+      choice({ name: 'audio', checked: p.audio === 'mp3', onchange: () => { p.audio = 'mp3'; renderGo(); }, title: 'MP3', note: 'Plays on any device, with cover art', end: kbps }),
+      choice({ name: 'audio', checked: p.audio === 'audio', onchange: () => { p.audio = 'audio'; renderGo(); }, title: 'Original audio',
+        note: m.originalAudio ? `${upper(m.originalAudio.ext)}, ${m.originalAudio.name}, not converted` : 'Taken from the video, not converted' }),
+    ];
+  } else {
+    const seconds = h('input', { type: 'number', min: 0, max: m.duration ?? null, step: 0.1, value: p.seconds, 'aria-label': 'Time in seconds',
+      oninput: (e) => { p.seconds = Number(e.target.value); if (p.image !== 'frame') { p.image = 'frame'; e.target.closest('.choice').querySelector('[type=radio]').checked = true; renderGo(); } } });
+    list = [
+      choice({ name: 'image', checked: p.image === 'thumbnail', onchange: () => { p.image = 'thumbnail'; renderGo(); }, title: 'Thumbnail', note: 'The cover picture, as a JPG' }),
+      choice({ name: 'image', checked: p.image === 'frame', onchange: () => { p.image = 'frame'; renderGo(); }, title: 'A frame from the video', note: 'At this many seconds in', end: seconds }),
+    ];
+  }
+  $('#choices').replaceChildren(h('div', { class: 'choices', role: 'radiogroup', 'aria-label': 'Quality' }, list), h('div', { id: 'convert' }));
+  renderConvert();
+  renderGo();
+}
+
+const converts = (c) => !c.plays && state.pick.convert.get(c.id);
+const choiceNote = (c) => joined(converts(c) ? 'MP4' : upper(c.ext), c.fps > 31 && `${Math.round(c.fps)} fps`,
+  c.plays ? 'plays on any device' : converts(c) ? 'converted to play on any device' : 'may not play on every device');
+// A converted file ends up a different size, so don't promise one.
+const choiceSize = (c) => c.size && !converts(c) ? `about ${fmtBytes(c.size)}` : '';
+
+const currentChoice = () => state.media.choices.find((c) => c.id === state.pick.videoId);
+
+// Only shown when the chosen file might not play everywhere as it is.
+function renderConvert() {
+  const c = state.pick.mode === 'video' ? currentChoice() : null;
+  $('#convert').replaceChildren(...(!c || c.plays ? [] : [
+    h('label', { class: 'convert' },
+      h('input', { type: 'checkbox', checked: state.pick.convert.get(c.id), onchange: (e) => {
+        state.pick.convert.set(c.id, e.target.checked);
+        const row = $('.choice:has(input:checked)');
+        row.querySelector('small').textContent = choiceNote(c);
+        row.querySelector('.size').textContent = choiceSize(c);
+        renderGo();
+      } }),
+      h('span', {}, 'Convert it so it plays on any device', h('small', {}, 'iPhone, QuickTime and older TVs included. Slower, especially for long or 4K videos.'))),
+  ]));
+}
+
+function currentSpec() {
+  const p = state.pick;
+  if (p.mode === 'audio') return p.audio === 'mp3' ? { kind: 'mp3', kbps: p.kbps } : { kind: 'audio' };
+  if (p.mode === 'image') return p.image === 'frame' ? { kind: 'frame', seconds: p.seconds } : { kind: 'thumbnail' };
+  return { kind: converts(currentChoice()) ? 'h264' : 'format', formatId: p.videoId };
+}
+
+function renderGo() {
+  const spec = currentSpec();
+  const c = currentChoice();
+  const label = {
+    mp3: 'Download MP3', audio: 'Download original audio', thumbnail: 'Download thumbnail', frame: 'Save this frame',
+    h264: `Download ${c?.quality} and convert to MP4`, format: `Download ${c?.quality} ${upper(c?.ext)}`,
+  }[spec.kind];
+  $('#go').replaceChildren(icon('download'), label.replace('2160p', '4K'));
+}
+
+// ---------- every format ----------
+function renderFormats() {
+  const m = state.media;
+  const rows = m.rows.filter((r) => r.group === state.tab);
+  const audio = state.tab === 'audio';
+  const tabs = GROUPS.filter(([g]) => m.rows.some((r) => r.group === g));
+  $('#formats').replaceChildren(
+    m.explanation ? h('p', { class: 'explain' }, m.explanation) : '',
+    tabs.length > 1 ? h('fieldset', { class: 'segments' }, h('legend', { class: 'sr-only' }, 'Kind of format'),
+      tabs.map(([g, label]) => h('label', {}, h('input', { type: 'radio', name: 'group', checked: g === state.tab, onchange: () => { state.tab = g; renderFormats(); $('#formats input:checked').focus(); } }), label))) : '',
+    h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {},
+        !audio && [h('th', {}, 'Quality'), h('th', { class: 'num' }, 'FPS'), h('th', {}, 'Video')],
+        h('th', {}, 'Audio'), h('th', { class: 'num' }, 'Bitrate'), h('th', {}, 'File'), h('th', { class: 'num' }, 'Size'), h('th', {}, h('span', { class: 'sr-only' }, 'Download')))),
+      h('tbody', {}, rows.map((r) => formatRow(r, m, audio))))),
+    m.warnings.length > 0 ? h('details', {}, h('summary', {}, 'yt-dlp warnings'), h('pre', {}, m.warnings.join('\n'))) : '');
+}
+
+function formatRow(r, m, audio) {
+  const sound = r.audioId ? m.rows.find((a) => a.id === r.audioId) : r;
+  const language = r.language && audio && ` (${r.language})`;
+  return h('tr', { title: joined(`Format ${r.id}`, r.delivery, r.vcodec, r.acodec, r.sameAs.length > 0 && `listed ${r.sameAs.length + 1} times`) },
+    !audio && [
+      h('td', {}, h('strong', {}, r.quality ?? 'Unknown'), ' ', h('span', { class: 'dim' }, joined(r.width && r.height && `${r.width}×${r.height}`, r.hdr)), r.id === m.bestId && h('span', { class: 'best' }, ' Best')),
+      h('td', { class: 'num' }, r.fps ? Math.round(r.fps) : ''),
+      h('td', {}, r.vcodecName ?? '')],
+    h('td', {}, sound?.acodecName ?? (r.audioUnknown ? 'Unknown' : ''), language, r.drc && audio && ', quieter peaks'),
+    h('td', { class: 'num' }, fmtRate(r.tbr) ?? ''),
+    h('td', {}, upper(r.saveExt)),
+    h('td', { class: 'num' }, r.size ? `${r.sizeApprox ? '≈ ' : ''}${fmtBytes(r.size)}` : ''),
+    h('td', {}, h('button', { class: 'btn square', type: 'button', 'aria-label': `Download ${joined(r.quality, r.vcodecName ?? r.acodecName, upper(r.saveExt))}`, onclick: (e) => startDownload({ kind: 'format', formatId: r.id }, e.currentTarget) }, icon('download'))));
+}
+
+// ---------- downloads ----------
+async function startDownload(spec, button) {
+  button.disabled = true;
+  try {
+    const job = await api('/api/jobs', { body: { token: state.media.token, ...spec } });
+    renderJob(job, { prepend: true });
+    watch(job.id);
+    state.jobEls.get(job.id).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch (err) {
+    if (err.info?.code === 'expired') {
+      toast('That page was old, so the video is being loaded again.');
+      await getVideo();
+    } else {
+      toast(joined(err.message, err.info?.hint));
+    }
+  } finally {
+    setTimeout(() => { button.disabled = false; }, 500);
+  }
+}
+
+function watch(id) {
+  if (state.sources.has(id)) return;
+  const es = new EventSource(`/jobs/${encodeURIComponent(id)}/events`);
+  state.sources.set(id, es);
+  const stop = () => { es.close(); state.sources.delete(id); };
+  es.onmessage = (e) => {
+    const job = JSON.parse(e.data);
+    renderJob(job);
+    if (!ACTIVE.includes(job.status)) stop();
+  };
+  es.addEventListener('gone', () => {
+    stop();
+    const el = state.jobEls.get(id);
+    if (ACTIVE.includes(el?._job.status)) renderJob({ ...el._job, status: 'error', error: { message: 'The app restarted, so this download stopped.' } });
+  });
+}
+
+function renderJob(job, { prepend = false } = {}) {
+  const old = state.jobEls.get(job.id);
+  if (old && old._job.status === job.status && ACTIVE.includes(job.status)) {
+    old._job = job;
+    return patchProgress(old, job);
+  }
+  const el = buildJob(job);
+  if (old) old.replaceWith(el);
+  else if (prepend) $('#jobs').prepend(el);
+  else $('#jobs').append(el);
+  state.jobEls.set(job.id, el);
+  syncJobs();
+}
+
+function syncJobs() {
+  const count = state.jobEls.size;
+  $('#downloads').hidden = count === 0;
+  $('#show-all').hidden = count <= 5 || $('#jobs').classList.contains('all');
+  $('#show-all').textContent = `Show all ${count}`;
+}
+
+function buildJob(job) {
+  const active = ACTIVE.includes(job.status);
+  const done = job.status === 'done';
+  const button = (label, onclick) => h('button', { class: 'btn', type: 'button', onclick }, label);
+  const li = h('li', { class: 'job' },
+    h('div', { class: 'job-head' },
+      h('div', { class: 'job-main' },
+        h('div', { class: 'job-title', title: job.title }, job.title),
+        h('div', { class: 'job-sub' }, active ? '' : joined(job.label, done && fmtBytes(job.size), siteName(job), job.status === 'canceled' && 'canceled', job.missing && 'moved or deleted'))),
+      h('div', { class: 'job-actions' },
+        job.status === 'running' && button('Cancel', (e) => cancelJob(job.id, e.currentTarget)),
+        done && !job.missing && [button(['thumbnail', 'frame'].includes(job.kind) ? 'Open' : 'Play', () => openFile(job.id, false)), button('Show in Finder', () => openFile(job.id, true))],
+        !active && !done && button('Try again', () => { $('#url').value = job.url; scrollTo({ top: 0, behavior: 'smooth' }); getVideo(); }),
+        !active && h('button', { class: 'btn quiet square', type: 'button', title: 'Remove from this list. The file stays.', 'aria-label': `Remove ${job.title} from this list`, onclick: () => removeJob(job.id) }, icon('close')))),
+    active && h('div', { class: 'progress' }, h('div', { class: 'bar' })),
+    job.status === 'error' && errorBox(job.error),
+    done && h('details', {}, h('summary', {}, 'Details'),
+      h('p', {}, job.fileName), job.summary?.text && h('p', {}, job.summary.text)));
+  li._job = job;
+  if (active) patchProgress(li, job);
+  return li;
+}
+
+function patchProgress(el, job) {
+  const known = Number.isFinite(job.percent);
+  el.querySelector('.progress').classList.toggle('indeterminate', !known);
+  el.querySelector('.bar').style.width = known ? `${job.percent.toFixed(1)}%` : '';
+  el.querySelector('.job-sub').textContent = joined(
+    job.stage.replace('…', ''), known && `${Math.floor(job.percent)}%`, job.speed && `${fmtBytes(job.speed)}/s`, Number.isFinite(job.eta) && `${fmtDuration(job.eta)} left`);
+}
+
+async function cancelJob(id, button) {
+  button.disabled = true;
+  try { renderJob(await api(`/api/jobs/${id}/cancel`, { method: 'POST' })); } catch (err) { toast(err.message); button.disabled = false; }
+}
+
+async function openFile(id, reveal) {
+  try { await api(`/api/jobs/${id}/open`, { body: { reveal } }); } catch (err) { toast(err.message); }
+}
+
+async function removeJob(id) {
+  try {
+    await api(`/api/jobs/${id}`, { method: 'DELETE' });
+    state.jobEls.get(id)?.remove();
+    state.jobEls.delete(id);
+    syncJobs();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function loadJobs() {
+  try {
+    for (const job of await api('/api/jobs')) {
+      renderJob(job);
+      if (ACTIVE.includes(job.status)) watch(job.id);
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+// ---------- settings ----------
+function warn(text) {
+  $('#tool-warning').textContent = text;
+  $('#tool-warning').hidden = !text;
+}
+
+async function loadStatus() {
+  try {
+    state.status = await api('/api/status');
+  } catch (err) {
+    return warn(joined(err.message, err.info?.hint));
+  }
+  syncSettings();
+}
+
+function syncSettings() {
+  const { tools, settings } = state.status;
+  $('#dir-input').value = settings.downloadDir;
+  $('#cookies-select').value = settings.cookiesBrowser;
+  $('#ytdlp-info').textContent = tools.ytdlp.path ? `yt-dlp ${tools.ytdlp.version}` : 'yt-dlp is missing';
+  $('#tool-info').textContent = Object.entries({ 'yt-dlp': tools.ytdlp, ffmpeg: tools.ffmpeg, ffprobe: tools.ffprobe })
+    .map(([name, t]) => t.path ? `${name} ${t.version}\n${t.path}` : `${name} not found`).join('\n\n');
+  if (state.status.api !== 2) return warn('Media Downloader was updated. Quit it and open it again to use the new version.');
+  warn([
+    !tools.ytdlp.path && 'The download engine is missing. Open Settings and choose Check for update to get it.',
+    !tools.ffmpeg.path && "ffmpeg is missing, so most downloads won't work. Run \"brew install ffmpeg\" in Terminal, then restart the app.",
+  ].filter(Boolean).join(' '));
+}
+
+async function saveFolder() {
+  const msg = $('#dir-msg');
+  try {
+    state.status.settings = await api('/api/settings', { method: 'PUT', body: { downloadDir: $('#dir-input').value } });
+    syncSettings();
+    msg.className = 'ok';
+    msg.textContent = 'Saved.';
+  } catch (err) {
+    msg.className = 'bad';
+    msg.textContent = [err.message, err.info?.hint].filter(Boolean).join(' ');
+  }
+}
+
+async function updateYtdlp() {
+  const btn = $('#update-btn');
+  const log = $('#update-log');
+  btn.disabled = true;
+  btn.replaceChildren(h('span', { class: 'spinner' }), 'Checking');
+  log.hidden = true;
+  try {
+    const r = await api('/api/ytdlp/update', { method: 'POST' });
+    log.textContent = r.before === r.after ? `You have the latest version, ${r.after}.` : `Updated from ${r.before ?? 'nothing'} to ${r.after}.`;
+    await loadStatus();
+    checkUpdate();
+    return r;
+  } catch (err) {
+    log.textContent = `${err.message}\n\n${err.info?.details ?? ''}`;
+    return null;
+  } finally {
+    log.hidden = false;
+    btn.disabled = false;
+    btn.replaceChildren('Check for update');
+  }
+}
+
+// An outdated yt-dlp is the usual reason links stop working, so say so early.
+async function checkUpdate() {
+  const banner = $('#update-banner');
+  const u = await api('/api/ytdlp/latest').catch(() => null);
+  banner.hidden = !u?.updateAvailable;
+  if (banner.hidden) return;
+  const btn = h('button', { class: 'btn', type: 'button', onclick: async () => {
+    btn.disabled = true;
+    btn.replaceChildren(h('span', { class: 'spinner' }), 'Updating');
+    const r = await updateYtdlp();
+    btn.disabled = false;
+    btn.replaceChildren('Update');
+    toast(r ? `Updated to ${r.after}.` : "The update didn't work. Settings has the details.");
+  } }, 'Update');
+  banner.replaceChildren(h('span', {}, 'A download engine update is ready. Old versions are the usual reason downloads fail.'), btn);
+}
+
+async function quitApp() {
+  const busy = [...state.jobEls.values()].filter((el) => ACTIVE.includes(el._job.status)).length;
+  if (busy && !confirm(`${busy === 1 ? '1 download is' : `${busy} downloads are`} still running and will be canceled. Quit anyway?`)) return;
+  try {
+    await api('/api/quit', { method: 'POST' });
+  } catch (err) {
+    return toast(err.message);
+  }
+  for (const es of state.sources.values()) es.close();
+  document.body.replaceChildren(h('div', { class: 'app' }, h('h1', {}, 'Media Downloader has quit'), h('p', {}, 'You can close this tab. Open the app again whenever you need it.')));
+}
+
+// ---------- wiring ----------
+$('#fetch-form').addEventListener('submit', (e) => { e.preventDefault(); getVideo(); });
+$('#url').addEventListener('focus', (e) => e.target.select());
+// Pasting a whole link is a clear enough request: skip the extra click.
+$('#url').addEventListener('paste', (e) => {
+  const text = e.clipboardData.getData('text').trim();
+  if (!/^https?:\/\/\S+$/i.test(text)) return;
+  e.preventDefault();
+  e.target.value = text;
+  getVideo();
+});
+$('#paste-btn').addEventListener('click', async () => {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (!text) return toast('The clipboard is empty.');
+    $('#url').value = text;
+    getVideo();
+  } catch {
+    $('#url').focus();
+    toast('Press ⌘V to paste into the box.');
+  }
+});
+$('#show-all').addEventListener('click', () => { $('#jobs').classList.add('all'); syncJobs(); });
+$('#open-folder').addEventListener('click', () => api('/api/open-folder', { method: 'POST' }).catch((err) => toast(err.message)));
+$('#settings-btn').addEventListener('click', async () => {
+  await statusLoaded;
+  if (!state.status) return toast("Media Downloader isn't running. Open the app again, then reload this page.");
+  $('#update-log').hidden = true;
+  $('#settings').showModal();
+});
+$('#dir-save').addEventListener('click', saveFolder);
+$('#dir-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveFolder(); } });
+$('#cookies-select').addEventListener('change', async (e) => {
+  try {
+    state.status.settings = await api('/api/settings', { method: 'PUT', body: { cookiesBrowser: e.target.value } });
+  } catch (err) {
+    toast(err.message);
+  }
+});
+$('#update-btn').addEventListener('click', updateYtdlp);
+$('#quit-btn').addEventListener('click', quitApp);
+
+const statusLoaded = loadStatus();
+loadJobs();
+checkUpdate();
+$('#url').focus();
+</script>
+</body>
+</html>
