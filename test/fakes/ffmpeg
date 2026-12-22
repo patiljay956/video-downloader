@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "ffmpeg $*" >> "$FAKE_LOG"
+[ "$1" = -version ] && { echo "ffmpeg version 9.0"; exit; }
+echo converted > "${@: -1}"

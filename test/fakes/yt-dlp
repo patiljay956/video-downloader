@@ -1,0 +1,14 @@
+#!/bin/bash
+# Stands in for yt-dlp: same arguments, no network. FAKE_LOG records every call.
+echo "yt-dlp $*" >> "$FAKE_LOG"
+case " $* " in
+  *" --version "*) echo 2026.12.12; exit ;;
+  *" --dump-single-json "*slow*) (sleep 60) & wait ;; # a second process, like the real one
+  *" --dump-single-json "*private*) echo "ERROR: [x] 1: This video is private" >&2; exit 1 ;;
+  *" --dump-single-json "*) cat "$FAKE_INFO"; exit ;;
+  *" --load-info-json "*) [ -n "$FAKE_EXPIRED" ] && { echo "ERROR: unable to download video data: HTTP Error 403: Forbidden" >&2; exit 1; } ;;
+esac
+while [ $# -gt 0 ]; do [ "$1" = -P ] && dir=$2; shift; done
+echo "[info] v1: Downloading 1 format(s): 18"
+for i in 1 2 3 4; do echo "@@P downloading|$i|4|NA|10|1|NA|NA|h264|aac"; sleep "${FAKE_DELAY:-0}"; done
+echo video > "$dir/Someone - A title [640x360].mp4"

@@ -1,7 +1,29 @@
 // Turns yt-dlp's format list into table rows, finds the best option and
 // explains in plain words why it is the best.
 
-import { codecName, formatBitrate } from './util.js';
+import { formatBitrate } from '../shared/format.js';
+import { codecName } from './codecs.js';
+
+/**
+ * One line of the format table.
+ * @typedef {object} Row
+ * @property {string} id               yt-dlp's format ID
+ * @property {string[]} sameAs         IDs of identical copies that were folded into this row
+ * @property {'av' | 'video' | 'audio'} group   Both in one file, video only, or audio only
+ * @property {string | null} quality   "1080p"
+ * @property {string | null} audioId   For video-only rows: the audio it gets merged with
+ * @property {string} saveExt          The type of file you end up with
+ */
+
+/**
+ * One line of the short list: the best row at a given quality.
+ * @typedef {object} Choice
+ * @property {string} id
+ * @property {string} quality
+ * @property {string} ext
+ * @property {boolean} plays     Plays on phones, in QuickTime and on TVs as it is
+ * @property {boolean} convert   Whether converting is suggested
+ */
 
 // Rough ranking of how much picture a codec fits into each megabit.
 const EFFICIENCY = { 'H.264': 1, VP8: 1, 'H.265': 2, VP9: 2, AV1: 3 };
@@ -11,14 +33,14 @@ const MP4_AUDIO = ['AAC', 'E-AC-3'];
 const MP4_FILES = ['mp4', 'm4a', 'm4v', 'mov'];
 const EXTRACT_EXT = { Opus: 'opus', AAC: 'm4a', Vorbis: 'ogg', MP3: 'mp3', FLAC: 'flac' };
 
-const keep = (f) =>
+const isDownloadable = (f) =>
   f.format_id &&
   f.ext !== 'mhtml' &&
   !/storyboard/i.test(f.format_note ?? '') &&
   !f.has_drm &&
   !(f.vcodec === 'none' && f.acodec === 'none');
 
-export function delivery(f) {
+function delivery(f) {
   const protocol = f.protocol ?? '';
   if (protocol.includes('m3u8')) return 'HLS';
   if (protocol.includes('dash') || /_dash$/.test(f.container ?? '')) return 'DASH';
@@ -33,8 +55,29 @@ const qualityLabel = (w, h) => {
   return `${STANDARD.find((s) => Math.abs(s - lines) <= s * 0.02) ?? lines}p`;
 };
 
-export function buildRows(formats, duration) {
-  return formats.filter(keep).map((f) => {
+/**
+ * Everything the page needs in order to offer a choice.
+ * @param {object} info   yt-dlp's entry for one video, with its `formats`
+ * @param {number | null} duration
+ */
+export function describeFormats(info, duration) {
+  const rows = dedupeRows(sortRows(buildRows(info.formats, duration)));
+  const mergeAudio = pickMergeAudio(info, rows);
+  for (const row of rows) Object.assign(row, pairAudio(row, mergeAudio, rows));
+  const best = pickBest(info, rows);
+  const choices = simpleChoices(rows, best?.id).map((c) => ({ ...c, convert: !c.plays && quickToConvert(c, duration) }));
+  return {
+    rows,
+    bestId: best?.id ?? null,
+    explanation: explainBest(best, rows),
+    choices,
+    recommendedId: recommend(choices, duration),
+    originalAudio: originalAudio(mergeAudio),
+  };
+}
+
+function buildRows(formats, duration) {
+  return formats.filter(isDownloadable).map((f) => {
     // A missing codec means "unknown", which is different from "none".
     const hasVideo = f.vcodec != null ? f.vcodec !== 'none' : Boolean(f.width || f.height);
     const hasAudio = f.acodec != null ? f.acodec !== 'none' : hasVideo ? null : true;
@@ -63,13 +106,11 @@ export function buildRows(formats, duration) {
       acodecName: hasAudio ? codecName(f.acodec) : null,
       audioUnknown: hasAudio === null,
       tbr: f.tbr || null,
-      vbr: f.vbr || null,
       abr: f.abr || null,
       size,
       sizeApprox,
       hdr: f.dynamic_range && f.dynamic_range !== 'SDR' ? f.dynamic_range : null,
       drc: /drc/i.test(f.format_id),
-      note: f.format_note ?? null,
       language: f.language ?? null,
       probed: Boolean(f._probed),
     };
@@ -79,18 +120,17 @@ export function buildRows(formats, duration) {
 const audioRate = (r) => r.abr || r.tbr || 0;
 
 // Resolution first, then bitrate, highest first.
-export function sortRows(rows) {
+function sortRows(rows) {
   return [...rows].sort((a, b) => {
     if (a.group === 'audio' && b.group === 'audio') return audioRate(b) - audioRate(a);
     return b.pixels - a.pixels || (b.tbr ?? 0) - (a.tbr ?? 0);
   });
 }
 
-// yt-dlp already ranked everything when it picked its default "bv*+ba/b".
 // Instagram often lists the very same MP4 several times under different URLs.
 // Rows that ffprobe showed to be byte-for-byte the same size and shape collapse
 // into one, remembering the other format IDs.
-export function dedupeRows(rows) {
+function dedupeRows(rows) {
   const seen = new Map();
   const out = [];
   for (const row of rows) {
@@ -127,7 +167,7 @@ function compare(a, audio, b) {
 
 // The audio stream that video-only rows are merged with: yt-dlp's own choice,
 // or the highest bitrate if yt-dlp preferred a single ready-made file.
-export function pickMergeAudio(info, rows) {
+function pickMergeAudio(info, rows) {
   const id = info.requested_formats?.[1]?.format_id;
   const chosen = id != null && rows.find((r) => r.group === 'audio' && (r.id === String(id) || r.sameAs.includes(String(id))));
   return chosen || rows.find((r) => r.group === 'audio' && !r.drc) || rows.find((r) => r.group === 'audio') || null;
@@ -136,7 +176,7 @@ export function pickMergeAudio(info, rows) {
 // Pairs a video-only row with its sound, and says what file comes out. MP4
 // video gets MP4 audio in the same language, so the result can stay an MP4;
 // anything else gets the best audio there is, which usually means an MKV.
-export function pairAudio(row, best, rows) {
+function pairAudio(row, best, rows) {
   if (row.group !== 'video' || !best) return { audioId: null, saveExt: row.ext ?? 'mp4' };
   const fits = (a) => a.group === 'audio' && MP4_FILES.includes(a.ext) && MP4_AUDIO.includes(a.acodecName);
   let audio = best;
@@ -151,15 +191,15 @@ export function pairAudio(row, best, rows) {
 
 // Starts from yt-dlp's own ranking (what its default "bv*+ba/b" would pick),
 // but switches to the ready-made file when that file is clearly better.
-export function pickBest(info, rows) {
+function pickBest(info, rows) {
   const requested = info.requested_formats ?? [];
   const ids = requested.length ? requested.map((f) => String(f.format_id)) : String(info.format_id ?? '').split('+');
-  const find = (id) => rows.find((r) => r.id === id || r.sameAs?.includes(id)) ?? null;
+  const find = (id) => rows.find((r) => r.id === id || r.sameAs.includes(id)) ?? null;
   let best = find(ids[0]) ?? rows.find((r) => r.group === 'av') ?? rows.find((r) => r.group === 'video') ?? rows[0] ?? null;
-  const audio = (ids[1] && find(ids[1])) || (best?.group === 'video' ? rows.find((r) => r.group === 'audio') : null) || null;
+  const audio = (ids[1] && find(ids[1])) || rows.find((r) => r.group === 'audio');
   const ready = rows.find((r) => r.group === 'av' && r !== best);
   if (best?.group === 'video' && ready && compare(best, audio, ready).verdict === 'worse') best = ready;
-  return { best, audio: best?.group === 'video' ? audio : null };
+  return best;
 }
 
 const dims = (r) => (r.width && r.height ? `${r.width}×${r.height}` : r.quality);
@@ -168,7 +208,7 @@ const audioLabel = (r) => (r ? [r.acodecName ?? 'audio', formatBitrate(audioRate
 const nameOf = (r) => `${[r.quality, r.vcodecName].filter(Boolean).join(' ')} (${r.delivery === 'progressive' ? `progressive ${ext(r)}` : r.delivery})`;
 const theOther = (r) => `the ${r.quality ?? ''} ${r.delivery === 'progressive' ? 'progressive' : r.delivery} ${ext(r)}`.replace(/\s+/g, ' ');
 
-export function explainBest(best, audio, rows) {
+function explainBest(best, rows) {
   if (!best) return null;
   if (best.group === 'audio') return `${audioLabel(best)} is the best audio stream. This link has no video formats.`;
 
@@ -178,6 +218,7 @@ export function explainBest(best, audio, rows) {
     sentences.push(`${nameOf(best)} is the best option: it already holds video and audio, so it downloads as one file with nothing to merge.`);
     if (topVideo && topVideo.pixels <= best.pixels * 1.05) sentences.push('No video-only stream offers a higher resolution.');
   } else {
+    const audio = rows.find((r) => r.id === best.audioId);
     const ready = rows.find((r) => r.group === 'av');
     const { verdict, why } = ready ? compare(best, audio, ready) : {};
     if (verdict === 'better') sentences.push(`${nameOf(best)} is higher quality than ${theOther(ready)}: ${why}.`);
@@ -203,7 +244,7 @@ function playsAnywhere(row, audio) {
 // One entry per resolution, so people choose a quality instead of a codec.
 // Within a resolution: a file that plays anywhere wins, then smoother motion,
 // then a direct file over a segmented stream, then bitrate.
-export function simpleChoices(rows, bestId) {
+function simpleChoices(rows, bestId) {
   const audioOf = (r) => rows.find((a) => a.id === r.audioId) ?? null;
   const groups = new Map();
   for (const r of rows) {
@@ -236,17 +277,17 @@ export function simpleChoices(rows, bestId) {
 
 // 1080p is plenty for most screens. On a long video, a slightly smaller file
 // that needs no conversion beats a slow conversion.
-export function recommend(choices, duration) {
+function recommend(choices, duration) {
   const upTo1080 = choices.filter((c) => side(c) <= 1080);
   const top = upTo1080[0] ?? choices.at(-1) ?? null;
   if (!top || top.plays || quickToConvert(top, duration)) return top?.id ?? null;
   return (upTo1080.find((c) => c.plays && side(c) >= 720) ?? top).id;
 }
 
-export const quickToConvert = (choice, duration) => Boolean(duration) && duration <= 600 && side(choice) <= 1080;
+const quickToConvert = (choice, duration) => Boolean(duration) && duration <= 600 && side(choice) <= 1080;
 
 // What "Original audio" will give you.
-export function originalAudio(row) {
+function originalAudio(row) {
   if (!row) return null;
   return { name: audioLabel(row), ext: EXTRACT_EXT[row.acodecName] ?? row.ext };
 }

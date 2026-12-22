@@ -15,47 +15,48 @@ const invalid = (message) =>
     hint: 'Paste the link of a single video, Short, reel or post.',
   });
 
+/**
+ * @param {unknown} input
+ * @returns {{ site: string, kind: string, id: string | null, url: string }}
+ */
 export function normalizeUrl(input) {
-  let text = String(input ?? '').trim();
+  const url = parseLink(String(input ?? '').trim());
+  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+  const parts = url.pathname.split('/').filter(Boolean);
+
+  if (['youtu.be', 'youtube.com', 'youtube-nocookie.com'].includes(host)) return youtube(url, host, parts);
+  if (['instagram.com', 'instagr.am'].includes(host)) return instagram(parts);
+
+  for (const key of [...url.searchParams.keys()]) if (TRACKING.test(key)) url.searchParams.delete(key);
+  return { site: host, kind: 'other', id: null, url: url.href };
+}
+
+function parseLink(text) {
   if (!text) throw invalid('Paste a video link first.');
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = `https://${text}`;
+  const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  if (!URL.canParse(link)) throw invalid("That doesn't look like a link.");
+  const url = new URL(link);
+  if (!['https:', 'http:'].includes(url.protocol)) throw invalid('Only http and https links are supported.');
+  if (!url.hostname.includes('.')) throw invalid("That doesn't look like a link.");
+  return url;
+}
 
-  let u;
-  try {
-    u = new URL(text);
-  } catch {
-    throw invalid("That doesn't look like a link.");
-  }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw invalid('Only http and https links are supported.');
+function youtube(url, host, parts) {
+  const [first, second] = parts;
+  let id = null;
+  let kind = 'video';
+  if (host === 'youtu.be') id = first;
+  else if (first === 'watch') id = url.searchParams.get('v');
+  else if (Object.hasOwn(YT_PATHS, first)) [id, kind] = [second, YT_PATHS[first]];
+  if (!YT_ID.test(id ?? '')) throw invalid("That YouTube link doesn't point to a single video.");
+  return { site: 'youtube', kind, id, url: `https://www.youtube.com/${kind === 'short' ? 'shorts/' : 'watch?v='}${id}` };
+}
 
-  if (!u.hostname.includes('.')) throw invalid("That doesn't look like a link.");
-
-  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
-  const parts = u.pathname.split('/').filter(Boolean);
-
-  if (host === 'youtu.be' || host === 'youtube.com' || host === 'youtube-nocookie.com') {
-    let id = null;
-    let kind = 'video';
-    if (host === 'youtu.be') id = parts[0];
-    else if (parts[0] === 'watch') id = u.searchParams.get('v');
-    else if (Object.hasOwn(YT_PATHS, parts[0])) {
-      id = parts[1];
-      kind = YT_PATHS[parts[0]];
-    }
-    if (!id || !YT_ID.test(id)) throw invalid("That YouTube link doesn't point to a single video.");
-    const url = kind === 'short' ? `https://www.youtube.com/shorts/${id}` : `https://www.youtube.com/watch?v=${id}`;
-    return { site: 'youtube', kind, id, url };
-  }
-
-  if (host === 'instagram.com' || host === 'instagr.am') {
-    // Also matches the newer instagram.com/<user>/reel/<code>/ form.
-    const i = parts.findIndex((p) => Object.hasOwn(IG_TYPES, p));
-    const code = i >= 0 ? parts[i + 1] : null;
-    if (!code || !IG_CODE.test(code)) throw invalid("That Instagram link doesn't point to a reel or post.");
-    const type = IG_TYPES[parts[i]];
-    return { site: 'instagram', kind: type === 'p' ? 'post' : type, id: code, url: `https://www.instagram.com/${type}/${code}/` };
-  }
-
-  for (const key of [...u.searchParams.keys()]) if (TRACKING.test(key)) u.searchParams.delete(key);
-  return { site: host, kind: 'other', id: null, url: u.href };
+function instagram(parts) {
+  // Also matches the newer instagram.com/<user>/reel/<code>/ form.
+  const i = parts.findIndex((part) => Object.hasOwn(IG_TYPES, part));
+  const code = parts[i + 1];
+  if (i < 0 || !IG_CODE.test(code ?? '')) throw invalid("That Instagram link doesn't point to a reel or post.");
+  const type = IG_TYPES[parts[i]];
+  return { site: 'instagram', kind: type === 'p' ? 'post' : type, id: code, url: `https://www.instagram.com/${type}/${code}/` };
 }

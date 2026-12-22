@@ -15,6 +15,11 @@ export class AppError extends Error {
   }
 }
 
+export const FFMPEG_MISSING = {
+  message: "ffmpeg isn't installed.",
+  hint: 'Run "brew install ffmpeg" in Terminal, then restart the app.',
+};
+
 const COOKIE_HINT =
   'Pick the browser where you are signed in and try again. yt-dlp reads that browser\'s cookies; you are never asked for a password and nothing is stored.';
 
@@ -22,15 +27,21 @@ const COOKIE_HINT =
 const RULES = [
   {
     code: 'cookies',
-    test: /cookies database|Cookies\.binarycookies|could not (find|copy) .*cookie|failed to (decrypt|load)|keyring|keychain|Operation not permitted|unsupported browser/i,
+    test: /cookies database|cookies\.(binarycookies|sqlite)|could not (find|copy) .*cookie|failed to (decrypt|load)|keyring|keychain|unsupported browser/i,
     message: "Couldn't read your browser's cookies.",
     hint: 'Safari: give the app you start this from (Terminal or Media Downloader) Full Disk Access (System Settings → Privacy & Security). Chrome: click "Always Allow" on the Keychain prompt. Or turn "Use my sign-in from" off in Settings.',
   },
   {
+    code: 'disk_full',
+    test: /No space left on device/i,
+    message: 'Your disk is full.',
+    hint: 'Free up some space, or pick a folder on another drive in Settings.',
+  },
+  {
     code: 'ffmpeg_missing',
     test: /(ffmpeg|ffprobe)[^\n]*(not found|not installed|could not be found)|requested merging of multiple formats but ffmpeg/i,
-    message: "ffmpeg isn't installed.",
-    hint: 'Run "brew install ffmpeg" in Terminal, then restart the app.',
+    message: FFMPEG_MISSING.message,
+    hint: FFMPEG_MISSING.hint,
   },
   {
     code: 'drm',
@@ -79,7 +90,7 @@ const RULES = [
   {
     code: 'invalid_url',
     test: /Unsupported URL|is not a valid URL/i,
-    message: "yt-dlp found no video at this link.",
+    message: 'yt-dlp found no video at this link.',
     hint: "Check that it's the page of a single video. Not every site is supported.",
   },
   {
@@ -92,17 +103,17 @@ const RULES = [
 
 // Turn yt-dlp's stderr into an AppError. Only ERROR lines are matched, because
 // yt-dlp also prints harmless info lines ("Extracting cookies from chrome").
-export function fromYtdlp(stderr = '', status = 422) {
+export function fromYtdlp(stderr) {
   const lines = stderr.split('\n').map((l) => l.trim()).filter(Boolean);
   const errorLines = lines.filter((l) => /^ERROR:|Error:|PermissionError|Traceback/.test(l));
   const haystack = (errorLines.length ? errorLines : lines.slice(-5)).join('\n');
   const rule = RULES.find((r) => r.test.test(haystack));
   const details = stderr.trim();
-  if (rule) return new AppError(rule.code, rule.message, { hint: rule.hint, details, status });
+  if (rule) return new AppError(rule.code, rule.message, { hint: rule.hint, details, status: 422 });
   const summary = errorLines[0]?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '') ?? 'yt-dlp failed.';
   return new AppError('failed', summary.length > 200 ? `${summary.slice(0, 200)}…` : summary, {
     hint: 'Updating yt-dlp (Settings → Check for update) fixes most problems.',
     details,
-    status,
+    status: 422,
   });
 }

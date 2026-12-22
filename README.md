@@ -1,6 +1,6 @@
 # Media Downloader
 
-A small local web app for downloading videos from YouTube, Instagram and most other sites yt-dlp supports. Paste a link, see every format and quality yt-dlp can find, and download exactly the one you want. You can also get the best quality in its original codecs, an H.264 MP4 that plays everywhere, an MP3, the original audio, or the thumbnail.
+A small local web app for downloading videos from YouTube, Instagram and most other sites yt-dlp supports. Paste a link, pick a quality, and download it as a video, an MP3, the original audio or a picture. Every format yt-dlp can find is there too, if you want a specific one.
 
 It runs only on your Mac (http://localhost:8765): one page, no accounts, no database.
 
@@ -72,22 +72,45 @@ The page always shows the type of file you'll get. Joining video and audio never
 
 Sites change often, and an outdated yt-dlp is the most common reason a link fails. The app checks GitHub for a new release and shows an **Update** button at the top of the page. You can also open **Settings → Check for update**:
 
-- If yt-dlp came from Homebrew or pip, it can't update itself. The app then downloads the latest official build into `./bin` and uses that from then on.
-- A copy already in `./bin` updates itself with `yt-dlp -U`.
+This downloads the latest official build into `./bin`, checks it against the checksum yt-dlp publishes, and uses it from then on, even if you also have yt-dlp from Homebrew.
 
 Errors appear as a short message with a hint. yt-dlp's full output is under **Technical details**.
 
 ## How it works
 
-- `server.js`: Express server, API routes, and Server-Sent Events at `/jobs/:id/events`.
-- `src/tools.js`: finds or downloads yt-dlp (with `yt-dlp-wrap`'s downloader) and finds ffmpeg and ffprobe. It also handles the update.
-- `src/media.js`: runs `yt-dlp --dump-single-json --no-playlist`, probes unknown formats, and caches results for a few hours.
-- `src/formats.js`: groups and sorts formats, picks the best one, and writes the explanation.
-- `src/jobs.js`: background download jobs. They run `yt-dlp --newline --progress-template …` and the H.264 ffmpeg step, handle cancel and file naming, and keep the recent list.
-- `public/index.html`: the whole UI in plain HTML, CSS and JS. There's no build step.
+| Where | What it does |
+| --- | --- |
+| `server.js` | Starting and stopping |
+| `src/app.js` | Who may talk to the server, and the API routes |
+| `src/media.js` | "Get video": runs `yt-dlp --dump-single-json`, probes unknown formats, remembers the answer for a few hours |
+| `src/formats.js` | Turns yt-dlp's formats into the table, the short list and the recommendation |
+| `src/spec.js` | Checks what the page asked to download |
+| `src/jobs.js` | The downloads list: progress, cancel, history |
+| `src/download.js` | yt-dlp's arguments and progress output |
+| `src/ffmpeg.js` | Converting to H.264, and grabbing a frame |
+| `src/tools.js`, `src/ytdlp-release.js` | Finding yt-dlp and ffmpeg; getting and updating yt-dlp |
+| `src/process.js` | Runs and stops every child process |
+| `shared/` | Text formatting used by both the server and the page |
+| `public/` | The page: plain HTML, CSS and JavaScript modules, with no build step |
 
-Every child process is started with `spawn(cmd, [args])` and no shell, so URLs and titles can never run as shell commands. The server listens on `127.0.0.1` and `::1` only. It rejects requests with a foreign `Host` header and cross-site POSTs, so other websites can't drive it.
+**A download** works in a hidden `.partial/<job>` folder inside the download folder. It hands yt-dlp what "Get video" already found, which saves reading the page twice. If those links have expired, it starts from the page again. The finished file is moved out under a name that can't clash, and the folder is deleted, also when you cancel or quit.
 
-Each download runs in a hidden `.partial/<job>` folder inside the download folder. Cancel kills yt-dlp and its ffmpeg children, then deletes that folder. Finished files are moved out under a name that can't clash.
+**Progress** reaches the page over one Server-Sent Events stream, `/api/events`, for all downloads together. Browsers allow only six connections to a server, so one stream per download would block the page.
 
-Settings live in `settings.json` and the recent-downloads list in `recent.json`, both next to the app. Delete either one to reset it.
+**Security.** Every child process gets an argument array and no shell, so links and titles can never run as commands. The server listens on `127.0.0.1` and `::1` only, and refuses requests with a foreign `Host` or `Origin`, so other websites can't drive it. A Content Security Policy keeps the page to its own scripts.
+
+**Files.** `settings.json`, `recent.json` (the downloads list) and `bin/` are next to the app. Delete either JSON file to reset it.
+
+| Environment variable | Default | |
+| --- | --- | --- |
+| `PORT` | `8765` | |
+| `NO_OPEN` | | Set to `1` to not open the browser (same as `--no-open`) |
+| `DATA_DIR` | the app's folder | Where the files above go |
+
+## Development
+
+```bash
+npm test
+```
+
+The tests need nothing installed and don't use the network: they start the real server with stand-ins for yt-dlp, ffmpeg and ffprobe from `test/fakes/`.

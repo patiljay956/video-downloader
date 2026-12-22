@@ -1,0 +1,5 @@
+#!/bin/bash
+echo "ffprobe $*" >> "$FAKE_LOG"
+[ "$1" = -version ] && { echo "ffprobe version 9.0"; exit; }
+sleep 0.3
+echo '{"format":{"format_name":"mp4","duration":"20","size":"6"},"streams":[{"codec_type":"video","codec_name":"vp9","width":640,"height":360}]}'

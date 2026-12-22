@@ -1,9 +1,10 @@
 // ffprobe helpers: probe a downloaded file or a direct stream URL, and turn the
 // result into one readable line.
 
-import { AppError } from './errors.js';
-import { run, tools } from './tools.js';
-import { codecName, formatBitrate, formatBytes, formatDuration } from './util.js';
+import { formatBitrate, formatBytes, formatDuration, joined } from '../shared/format.js';
+import { codecName } from './codecs.js';
+import { run } from './process.js';
+import { requireTool } from './tools.js';
 
 const ENTRIES = [
   'format=format_name,duration,size,bit_rate',
@@ -11,15 +12,20 @@ const ENTRIES = [
   'stream_disposition=attached_pic',
 ].join(':');
 
-async function ffprobe(input, extra = [], timeout = 30_000) {
-  if (!tools.ffprobe.path) throw new AppError('ffmpeg_missing', "ffprobe isn't installed.", { hint: 'Run "brew install ffmpeg".' });
-  const r = await run(tools.ffprobe.path, ['-v', 'error', ...extra, '-show_entries', ENTRIES, '-of', 'json', input], { timeout });
+/**
+ * @param {string} input   A file or a direct link
+ * @param {{ extra?: string[], signal?: AbortSignal }} [options]
+ */
+async function ffprobe(input, { extra = [], signal } = {}) {
+  const args = ['-v', 'error', ...extra, '-show_entries', ENTRIES, '-of', 'json', input];
+  const r = await run(requireTool('ffprobe'), args, { timeout: 30_000, signal });
   if (r.timedOut) throw new Error('ffprobe timed out');
   if (r.code !== 0) throw new Error(r.stderr.trim() || `ffprobe exited with code ${r.code}`);
   return JSON.parse(r.stdout);
 }
 
-export const probeFile = (file) => ffprobe(file);
+export const probeFile = (file, signal) => ffprobe(file, { signal });
+export const probeUrl = (url, headers, signal) => ffprobe(url, { extra: httpArgs(headers), signal });
 
 // ffmpeg/ffprobe input options that send the same headers yt-dlp would, since
 // some CDNs check them.
@@ -35,8 +41,6 @@ export function httpArgs(headers = {}) {
   return args;
 }
 
-export const probeUrl = (url, headers) => ffprobe(url, httpArgs(headers), 25_000);
-
 export function fps(rate) {
   const [n, d] = String(rate ?? '').split('/').map(Number);
   if (!n || !d) return null;
@@ -44,42 +48,37 @@ export function fps(rate) {
 }
 
 export const videoStream = (probe) =>
-  probe?.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic) ?? null;
-export const audioStream = (probe) => probe?.streams?.find((s) => s.codec_type === 'audio') ?? null;
+  probe.streams?.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic) ?? null;
+export const audioStream = (probe) => probe.streams?.find((s) => s.codec_type === 'audio') ?? null;
 
-// "1920×1080 · H.264 (High) · 30 fps · AAC 192 kbps · 5.2 Mbps · 45.6 MB"
+// "1920×1080 · H.264 (High) · 30 fps · AAC 192 kbps · 1:23 · 5.2 Mbps · 45.6 MB"
 export function summarize(probe) {
-  const v = videoStream(probe);
-  const a = audioStream(probe);
-  const f = probe?.format ?? {};
-  const size = Number(f.size) || null;
-  const bitrate = Number(f.bit_rate) / 1000 || null;
-  const isImage = /image2|_pipe$/.test(f.format_name ?? '');
+  const video = videoStream(probe);
+  const audio = audioStream(probe);
+  const format = probe.format ?? {};
+  const size = formatBytes(Number(format.size));
+  if (/image2|_pipe$/.test(format.format_name ?? '')) return joined(...(video ? [dimensions(video), codecName(video.codec_name)] : []), size);
 
-  const parts = [];
-  if (v) {
-    parts.push(`${v.width}×${v.height}`);
-    parts.push(isImage ? codecName(v.codec_name) : `${codecName(v.codec_name)}${v.profile ? ` (${v.profile})` : ''}`);
-    if (!isImage && fps(v.avg_frame_rate)) parts.push(`${fps(v.avg_frame_rate)} fps`);
-    if (v.color_transfer === 'smpte2084' || v.color_transfer === 'arib-std-b67') parts.push('HDR');
-  }
-  if (a) {
-    const abr = Number(a.bit_rate) / 1000 || (!v ? bitrate : null);
-    parts.push([codecName(a.codec_name), formatBitrate(abr)].filter(Boolean).join(' '));
-    if (!v && a.sample_rate) parts.push(`${Number(a.sample_rate) / 1000} kHz${a.channels === 2 ? ' stereo' : a.channels === 1 ? ' mono' : ''}`);
-  }
-  if (!isImage && Number(f.duration)) parts.push(formatDuration(Number(f.duration)));
-  if (v && a && bitrate) parts.push(formatBitrate(bitrate));
-  if (size) parts.push(formatBytes(size));
+  const kbps = Number(format.bit_rate) / 1000;
+  return joined(
+    ...(video ? describeVideo(video) : []),
+    ...(audio ? describeAudio(audio, video ? null : kbps) : []),
+    formatDuration(Number(format.duration) || NaN),
+    video && audio && formatBitrate(kbps),
+    size);
+}
 
-  return {
-    text: parts.filter(Boolean).join(' · '),
-    width: v?.width ?? null,
-    height: v?.height ?? null,
-    vcodec: v ? codecName(v.codec_name) : null,
-    acodec: a ? codecName(a.codec_name) : null,
-    bitrate,
-    size,
-    duration: Number(f.duration) || null,
-  };
+const dimensions = (video) => `${video.width}×${video.height}`;
+
+function describeVideo(video) {
+  const rate = fps(video.avg_frame_rate);
+  const isHdr = ['smpte2084', 'arib-std-b67'].includes(video.color_transfer);
+  return [dimensions(video), `${codecName(video.codec_name)}${video.profile ? ` (${video.profile})` : ''}`, rate && `${rate} fps`, isHdr && 'HDR'];
+}
+
+// An audio file's own bitrate stands in for the stream's, which Opus doesn't state.
+function describeAudio(audio, fileKbps) {
+  const rate = formatBitrate(Number(audio.bit_rate) / 1000 || fileKbps);
+  const channels = { 1: ' mono', 2: ' stereo' }[audio.channels] ?? '';
+  return [[codecName(audio.codec_name), rate].filter(Boolean).join(' '), fileKbps !== null && audio.sample_rate && `${Number(audio.sample_rate) / 1000} kHz${channels}`];
 }
