@@ -18,9 +18,24 @@ It runs only on your own computer (http://localhost:8765): one page, no accounts
 
 You don't need to install yt-dlp for either one. The app gets it the first time it starts.
 
+### Get the app
+
+With [Git](https://git-scm.com/downloads):
+
+```bash
+git clone https://github.com/patiljay956/video-downloader.git
+cd video-downloader
+```
+
+Without Git, click **Code → Download ZIP** at the top of [the GitHub page](https://github.com/patiljay956/video-downloader), unzip it and open a terminal in that folder. Git makes it easier to get new versions later.
+
+Then follow one of the two setups below, in that folder.
+
+Each computer keeps its own videos, settings and downloads list. Getting a new version doesn't touch them.
+
 ### Any computer, with Docker
 
-In this folder:
+Make sure Docker is running, then:
 
 ```bash
 docker compose up -d
@@ -31,7 +46,7 @@ Then open http://localhost:8765. The first time takes a few minutes; after that 
 | To | Run |
 | --- | --- |
 | Stop it | `docker compose down` |
-| Apply a new version of this folder | `docker compose up -d --build` |
+| Get the latest version | `git pull`, then `docker compose up -d --build` |
 | Use another port | `PORT=8766 docker compose up -d`, or put `PORT=8766` in a file called `.env` |
 | See what it's doing | `docker compose logs -f` |
 
@@ -47,17 +62,13 @@ The launcher starts the app in the background and opens the page; if the app is 
 
 The launcher's output goes to `app.log`. You can also run the app in Terminal with `npm start`, and stop it with Ctrl-C. Use `NO_OPEN=1 npm start` to skip opening the browser, or `PORT=8766 npm start` to use another port.
 
-If you already have Node.js 20 or newer but no Homebrew, `npm install` also gets a copy of ffmpeg (about 380 MB).
-
-### Moving it to another computer
-
-This makes a small zip without your settings, downloads or anything that has to be installed again:
+To get the latest version, choose **Settings → Quit**, then:
 
 ```bash
-git archive --format=zip --prefix=media-downloader/ -o ~/Desktop/media-downloader.zip HEAD
+git pull && npm ci --omit=optional && npm run make-app && open "Media Downloader.app"
 ```
 
-Unzip it on the other computer and follow one of the two setups above.
+If you already have Node.js 20 or newer but no Homebrew, `npm install` also gets a copy of ffmpeg (about 380 MB).
 
 ## Usage
 
